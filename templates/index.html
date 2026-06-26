@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>StayWise — Hospital Length-of-Stay Predictor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: #f4f6f8;
+      color: #1f2937;
+      margin: 0;
+      padding: 0 0 60px;
+    }
+    header {
+      background: #0f4c5c;
+      color: white;
+      padding: 28px 5%;
+    }
+    header h1 { margin: 0 0 4px; font-size: 26px; }
+    header p { margin: 0; color: #cfe8ec; font-size: 14px; }
+
+    .container { max-width: 1050px; margin: 30px auto; padding: 0 20px; }
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 22px 26px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 18px;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 10px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eee; }
+    th { color: #555; font-weight: 600; }
+    .best-row { background: #e6f4f1; font-weight: 600; }
+
+    .badge {
+      display: inline-block;
+      background: #0e7490;
+      color: white;
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 12px;
+      margin-left: 8px;
+    }
+    .flag-note {
+      font-size: 13px;
+      color: #92400e;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+    }
+
+    form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #444; }
+    input, select {
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+      min-width: 130px;
+    }
+    button {
+      background: #0e7490;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #0c5d72; }
+    button.secondary { background: #475569; }
+    button.secondary:hover { background: #334155; }
+
+    .result {
+      margin-top: 20px;
+      padding: 18px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+    }
+    .result .days { font-size: 26px; font-weight: 700; color: #166534; }
+    .result .range { font-size: 14px; color: #555; margin-top: 4px; }
+    .tier-pill {
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 14px;
+      color: white;
+      font-size: 13px;
+      font-weight: 600;
+      margin-left: 10px;
+    }
+
+    .ward-summary {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+    }
+    .stat-box {
+      flex: 1;
+      min-width: 150px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-box .num { font-size: 22px; font-weight: 700; color: #0f4c5c; }
+    .stat-box .label { font-size: 12px; color: #64748b; margin-top: 4px; }
+
+    .capacity-alert {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .capacity-ok {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    img.chart { width: 100%; border-radius: 8px; margin-top: 10px; }
+    .footer-note { font-size: 12px; color: #888; text-align: center; margin-top: 30px; }
+    .risk-Low { color: #16a34a; font-weight: 600; }
+    .risk-Medium { color: #d97706; font-weight: 600; }
+    .risk-High { color: #dc2626; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🏥 StayWise <span class="badge">Best model: {{ best_name }}</span></h1>
+  <p>Hospital length-of-stay prediction with risk tiering and bed-capacity planning.</p>
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <h2>1. Data quality check</h2>
+    <div class="flag-note">
+      {{ n_flagged }} record(s) were automatically flagged as clinically implausible
+      (near-zero or extreme outlier stay durations) and excluded from training —
+      simulating real-world hospital data-cleaning before model use.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Model comparison (test set metrics)</h2>
+    <table>
+      <tr><th>Model</th><th>MAE (days)</th><th>MSE</th><th>RMSE (days)</th><th>R²</th></tr>
+      {% for name, m in results.items() %}
+      <tr class="{{ 'best-row' if name == best_name else '' }}">
+        <td>{{ name }}{{ ' ✅' if name == best_name else '' }}</td>
+        <td>{{ "%.2f"|format(m.MAE) }}</td>
+        <td>{{ "%.2f"|format(m.MSE) }}</td>
+        <td>{{ "%.2f"|format(m.RMSE) }}</td>
+        <td>{{ "%.3f"|format(m.R2) }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <img class="chart" src="data:image/png;base64,{{ chart_b64 }}" alt="Model comparison chart">
+  </div>
+
+  <div class="card">
+    <h2>3. Predict a single patient's length of stay</h2>
+    <form method="POST" action="/">
+      <input type="hidden" name="form_type" value="single">
+      <div class="field">
+        <label>Age</label>
+        <input type="number" name="age" min="0" max="110" value="55" required>
+      </div>
+      <div class="field">
+        <label>Severity score (1–10)</label>
+        <input type="number" name="severity" min="1" max="10" value="5" required>
+      </div>
+      <div class="field">
+        <label>Prior admissions</label>
+        <input type="number" name="prior" min="0" max="20" value="1" required>
+      </div>
+      <div class="field">
+        <label>Comorbidities count</label>
+        <input type="number" name="comorbid" min="0" max="10" value="1" required>
+      </div>
+      <button type="submit">Predict length of stay</button>
+    </form>
+
+    {% if prediction %}
+    <div class="result">
+      <div class="days">
+        Predicted stay: {{ "%.1f"|format(prediction.days) }} days
+        <span class="tier-pill" style="background: {{ prediction.color }};">{{ prediction.tier }} risk</span>
+      </div>
+      <div class="range">
+        Confidence range (±1 RMSE): {{ "%.1f"|format(prediction.low) }} – {{ "%.1f"|format(prediction.high) }} days
+      </div>
+      <div class="range">
+        For: age {{ prediction.age|int }}, severity {{ prediction.severity|int }},
+        {{ prediction.prior|int }} prior admissions, {{ prediction.comorbid|int }} comorbidities
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>4. Ward bed-capacity simulation <span class="badge">Innovation</span></h2>
+    <p style="font-size:13px; color:#555; margin-top:-6px;">
+      Simulates a batch of incoming patients and estimates total bed-days required —
+      the actual planning task hospital admin teams use LOS models for.
+    </p>
+    <form method="POST" action="/ward">
+      <div class="field">
+        <label>Number of patients</label>
+        <input type="number" name="n_patients" min="1" max="200" value="15" required>
+      </div>
+      <div class="field">
+        <label>Available beds</label>
+        <input type="number" name="available_beds" min="1" max="500" value="20" required>
+      </div>
+      <button type="submit" class="secondary">Run ward simulation</button>
+    </form>
+
+    {% if ward_result %}
+    <div class="ward-summary">
+      <div class="stat-box">
+        <div class="num">{{ ward_result.n_patients }}</div>
+        <div class="label">Patients simulated</div>
+      </div>
+      <div class="stat-box">
+        <div class="num">{{ "%.1f"|format(ward_result.total_bed_days) }}</div>
+        <div class="label">Total predicted bed-days</div>
+      </div>
+      <div class="stat-box">
+        <div class="num">{{ "%.1f"|format(ward_result.avg_los) }}</div>
+        <div class="label">Avg. predicted stay (days)</div>
+      </div>
+      <div class="stat-box">
+        <div class="num">{{ ward_result.high_risk_count }}</div>
+        <div class="label">High-risk (≥7 day) patients</div>
+      </div>
+    </div>
+
+    {% if ward_result.capacity_warning %}
+    <div class="capacity-alert">
+      ⚠️ Predicted bed-days exceed available bed capacity ({{ ward_result.available_beds }} beds).
+      Consider staggered admissions or discharge prioritization for low-risk patients.
+    </div>
+    {% else %}
+    <div class="capacity-ok">
+      ✅ Predicted bed-days are within available capacity ({{ ward_result.available_beds }} beds).
+    </div>
+    {% endif %}
+
+    <table>
+      <tr>
+        <th>Age</th><th>Severity</th><th>Prior Adm.</th><th>Comorbidities</th>
+        <th>Predicted LOS (days)</th><th>Risk</th>
+      </tr>
+      {% for row in ward_result.table %}
+      <tr>
+        <td>{{ row.age }}</td>
+        <td>{{ row.severity_score }}</td>
+        <td>{{ row.prior_admissions }}</td>
+        <td>{{ row.comorbidities }}</td>
+        <td>{{ row.predicted_los }}</td>
+        <td class="risk-{{ row.risk_tier }}">{{ row.risk_tier }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </div>
+
+  <p class="footer-note">StayWise — built with Flask + scikit-learn · model trained on app startup</p>
+</div>
+
+</body>
+</html>
